@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+# Figure out the distro’s label (what you see in `wsl -l`).
+distro="${WSL_DISTRO_NAME:-$(wsl.exe -l -q | head -n1 | tr -d '\r')}"
+
+# Directory to open.  Default = PWD, but you can pass one explicitly.
+linux_dir="${1:-$PWD}"
+win_dir="$(wslpath -w "$linux_dir")"
+
+# Kick off Windows Terminal via the cmd helper.
+# `start ""` detaches it, so the script doesn’t hang.
+cmd /C start "" wt -d "$win_dir" --profile "$distro"
