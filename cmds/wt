@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -euox pipefail
 
 # Figure out the distro’s label (what you see in `wsl -l`).
 distro="${WSL_DISTRO_NAME:-$(wsl.exe -l -q | head -n1 | tr -d '\r')}"
