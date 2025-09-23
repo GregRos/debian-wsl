@@ -1,1 +1,1 @@
-set -gx KUBECONFIG ~/.kube/config
+set -gx KUBECONFIG /etc/kubeconfig/global

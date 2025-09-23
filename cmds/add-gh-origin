@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euxo pipefail
+sshUrl="$(gh repo view "$1" --json sshUrl | jq -r ".sshUrl")"
+
+git remote add origin "$sshUrl"
