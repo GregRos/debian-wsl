@@ -1,2 +1,2 @@
 #!/bin/bash
-/root/.local/bin/pyrun -C "$GR_ROOT/pyrun.yaml" "$@"
+/root/.local/bin/packe -C "$GR_ROOT/packe.yaml" "$@"
