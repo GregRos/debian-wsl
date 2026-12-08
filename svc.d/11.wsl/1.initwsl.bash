@@ -7,6 +7,7 @@ echo "
     [interop]
     appendWindowsPath = false
     [boot]
+    systemd = true
     command = /etc/initwsl
     [user]
     default = gr

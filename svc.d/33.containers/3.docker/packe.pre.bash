@@ -1,1 +1,1 @@
-is-wsl1 # will fail if not WSL1
+! is-wsl1 # skip on WSL1: it can't run the docker daemon

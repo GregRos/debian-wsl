@@ -1,2 +1,2 @@
 apt-get install dolphin -y
-mkidir -p /home/gr/.cache/thumbnails
+mkdir -p /home/gr/.cache/thumbnails

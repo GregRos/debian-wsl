@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+git_exe="$(wwhich git.exe | head -n1)"
+exec "$git_exe" "$@"
