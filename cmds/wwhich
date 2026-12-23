@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euxo pipefail
 first_option="$1"
 cache="$HOME/.cache/wwhich"
 if [ "$first_option" = "-f" ]; then

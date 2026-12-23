@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
+set -euxo pipefail
 vscode_name="code-insiders"
-if is-winpath .; then
+# Target is the first argument, else the current directory
+target="${1:-.}"
+# Walk up to the nearest existing ancestor (target may not exist yet)
+target="$(realpath -m -- "$target")"
+while [ ! -e "$target" ] && [ "$target" != "/" ]; do
+    target="$(dirname "$target")"
+done
+if is-winpath "$target"; then
     echo "Windows path detected; using windows launcher"
     vscode_name="vscode.exe"
 else
