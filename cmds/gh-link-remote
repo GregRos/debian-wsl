@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+
+scope=${1:?usage: gh-link-remote <scope>}
+repo=$(basename "$(pwd)")
+url=$(gh repo view "$scope/$repo" --json sshUrl -q .sshUrl)
+
+current=$(git remote get-url origin 2>/dev/null) || true
+
+if [ "$current" = "$url" ]; then
+  echo "origin already set to $url"
+  exit 0
+fi
+
+if [ -n "$current" ]; then
+  git remote remove origin
+fi
+
+git remote add origin "$url"
+echo "origin -> $url"

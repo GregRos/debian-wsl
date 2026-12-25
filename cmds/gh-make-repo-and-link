@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+
+scope=${1:?usage: gh-make-repo-and-link <scope>}
+repo=$(basename "$(pwd)")
+gh repo create "$scope/$repo" --private
+gh-link-remote "$scope"

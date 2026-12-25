@@ -1,0 +1,3 @@
+#!/bin/bash
+
+wstart dopus "$(wspath "${1:-.}")"

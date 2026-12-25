@@ -10,4 +10,4 @@ win_dir="$(wslpath -w "$(realpath "$linux_dir")")"
 
 # Kick off Windows Terminal via the cmd helper.
 # `start ""` detaches it, so the script doesn’t hang.
-cmd /C start "" wt -d "$win_dir" --profile "$distro"
+wstart wt -d "$win_dir" --profile "$distro"

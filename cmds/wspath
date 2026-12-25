@@ -1,0 +1,13 @@
+#!/bin/bash
+# Print the Windows form of a path. Windows paths are returned as they are,
+# /mnt/<drive> paths become <DRIVE>:\..., other paths become \\wsl.localhost\... paths.
+set -euo pipefail
+input="${1:?usage: wspath <path>}"
+
+# Already a Windows path (drive letter or UNC)
+if [[ "$input" =~ ^[a-zA-Z]:[/\\] || "$input" == \\\\* ]]; then
+    printf '%s\n' "$input"
+    exit 0
+fi
+
+wslpath -w "$(realpath "$input")"

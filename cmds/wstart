@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launch a Windows program detached, via `start`. Usage: wstart <program> [args...]
+# The empty "" is start's window title; without it, a quoted program is taken as the title.
+# Runs in the background because WSL otherwise waits for console programs to exit.
+setsid cmd /c start "" "$@" </dev/null >/dev/null 2>&1 &
