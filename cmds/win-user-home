@@ -1,0 +1,11 @@
+#!/bin/bash
+# Print the profile folder of the Windows user running WSL, as a Linux path.
+# Asks Windows rather than guessing from the Linux user name or /mnt/c/Users.
+set -euo pipefail
+cd /mnt/c # cmd.exe complains when started from a Linux folder
+profile="$(/mnt/c/Windows/System32/cmd.exe /d /c 'echo %USERPROFILE%' </dev/null 2>/dev/null | tr -d '\r')"
+if [[ ! "$profile" =~ ^[A-Za-z]:\\ ]]; then
+    echo "win-user-home: could not get the Windows user profile" >&2
+    exit 1
+fi
+wslpath -u "$profile"
