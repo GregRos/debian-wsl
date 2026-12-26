@@ -1,0 +1,107 @@
+#!/usr/bin/python3
+"""with-x-icon WM_CLASS ICON COMMAND [ARGS...]
+
+Run COMMAND, giving its X11 windows of class WM_CLASS an icon if they have none.
+WSLg can't match dotted classes such as md.obsidian.Obsidian to a .desktop file,
+so without this they get the penguin in the Windows taskbar.
+"""
+import ctypes as C
+import os
+import signal
+import subprocess
+import sys
+
+SIZE = 96
+XA_CARDINAL = 6
+
+
+class ClassHint(C.Structure):
+    _fields_ = [("name", C.c_void_p), ("cls", C.c_void_p)]
+
+
+def load_icon(path):
+    raw = subprocess.run(
+        ["convert", path, "-resize", f"{SIZE}x{SIZE}", "-background", "none",
+         "-gravity", "center", "-extent", f"{SIZE}x{SIZE}", "-depth", "8", "BGRA:-"],
+        capture_output=True, check=True).stdout
+    pixels = [int.from_bytes(raw[i:i + 4], "little") for i in range(0, len(raw), 4)]
+    return (C.c_ulong * (len(pixels) + 2))(SIZE, SIZE, *pixels)
+
+
+class Icons:
+    def __init__(self, wm_class, path):
+        self.wm_class = wm_class.encode()
+        self.data = load_icon(path)
+        x = self.x = C.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = C.c_void_p
+        x.XDefaultRootWindow.restype = x.XInternAtom.restype = C.c_ulong
+        display = x.XOpenDisplay(None)
+        if not display:
+            raise OSError("cannot open X display")
+        self.d = C.c_void_p(display)
+        # Windows may vanish while we look at them; Xlib exits on errors by default.
+        self.handler = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(lambda *_: 0)
+        x.XSetErrorHandler(self.handler)
+        self.root = x.XDefaultRootWindow(self.d)
+        self.atom = x.XInternAtom(self.d, b"_NET_WM_ICON", 0)
+
+    def children(self, win):
+        root, parent, kids, n = C.c_ulong(), C.c_ulong(), C.POINTER(C.c_ulong)(), C.c_uint()
+        if not self.x.XQueryTree(self.d, C.c_ulong(win), C.byref(root), C.byref(parent),
+                                 C.byref(kids), C.byref(n)):
+            return []
+        found = kids[:n.value] if n.value else []
+        if kids:
+            self.x.XFree(kids)
+        return found
+
+    def matches(self, win):
+        hint = ClassHint()
+        if not self.x.XGetClassHint(self.d, C.c_ulong(win), C.byref(hint)):
+            return False
+        same = bool(hint.cls) and C.string_at(hint.cls) == self.wm_class
+        for p in (hint.name, hint.cls):
+            if p:
+                self.x.XFree(C.c_void_p(p))
+        return same
+
+    def has_icon(self, win):
+        kind, fmt, n, left, data = C.c_ulong(), C.c_int(), C.c_ulong(), C.c_ulong(), C.c_void_p()
+        self.x.XGetWindowProperty(self.d, C.c_ulong(win), C.c_ulong(self.atom), C.c_long(0),
+                                  C.c_long(1), 0, C.c_ulong(0), C.byref(kind), C.byref(fmt),
+                                  C.byref(n), C.byref(left), C.byref(data))
+        if data:
+            self.x.XFree(data)
+        return kind.value != 0
+
+    def apply(self):
+        # Clients are children of the window manager's frames, or of the root.
+        for top in self.children(self.root):
+            for win in [top, *self.children(top)]:
+                if self.matches(win) and not self.has_icon(win):
+                    self.x.XChangeProperty(self.d, C.c_ulong(win), C.c_ulong(self.atom),
+                                           C.c_ulong(XA_CARDINAL), 32, 0, self.data, len(self.data))
+        self.x.XSync(self.d, 0)
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    wm_class, path, *command = sys.argv[1:]
+    try:
+        icons = Icons(wm_class, path)
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"with-x-icon: {e}, starting without an icon", file=sys.stderr)
+        os.execvp(command[0], command)
+    child = subprocess.Popen(command)
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, lambda n, _: child.send_signal(n))
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # the terminal sends it to the child too
+    while True:
+        try:
+            sys.exit(child.wait(timeout=1))
+        except subprocess.TimeoutExpired:
+            icons.apply()
+
+
+main()

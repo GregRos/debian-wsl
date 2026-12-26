@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/gr/cmds/with-x-icon md.obsidian.Obsidian /usr/share/icons/hicolor/256x256/apps/obsidian.png /opt/Obsidian/obsidian "$@"
