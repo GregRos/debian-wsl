@@ -13,3 +13,4 @@ echo "
 fish $config_dest
 chown gr:gr "$GR_HOME/.Xresources" $config_dest
 sudo -u gr -H dbus-run-session gsettings set org.gnome.desktop.interface cursor-theme cinnamon-cursor
+sudo -u gr -H dbus-run-session gsettings set org.gnome.desktop.interface cursor-size 48
