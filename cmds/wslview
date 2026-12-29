@@ -1,0 +1,24 @@
+#!/bin/bash
+# Open a URL, file or directory in the Windows default app.
+# Usage: wslview <url|file|dir>
+win=/mnt/c/Windows
+target="$1"
+
+if [ -z "$target" ]; then
+    echo "Usage: wslview <url|file|dir>" >&2
+    exit 1
+fi
+
+if [ -e "$target" ]; then
+    # explorer.exe returns 1 even on success
+    "$win/explorer.exe" "$(wslpath -w "$(realpath "$target")")"
+    exit 0
+fi
+
+# rundll32 rather than `cmd /c start`, which splits URLs at &
+if [[ "$target" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*: && "$target" != file:* ]]; then
+    exec "$win/System32/rundll32.exe" url.dll,FileProtocolHandler "$target"
+fi
+
+echo "wslview: not found: $target" >&2
+exit 1

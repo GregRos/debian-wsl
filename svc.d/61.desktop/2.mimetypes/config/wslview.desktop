@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WSLView
+Comment=Open links and files in the Windows default app
+Exec=/opt/gr/cmds/wslview %u
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
