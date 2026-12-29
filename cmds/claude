@@ -1,0 +1,163 @@
+#!/bin/bash
+# Runs Claude Code, keeping sessions inside the project they belong to, so they sync with it.
+#
+# Claude stores sessions in ~/.claude/projects/<cwd with every symbol as "-">. For
+# folders under a synced root, that becomes a link to <cwd>/.claude/sessions.
+# Everywhere else, sessions stay on this machine.
+# Set CLAUDE_SYNCED_ROOTS (colon-separated) to change the roots.
+#
+# Git worktrees link to the main worktree's sessions, so /resume lists them all together.
+set -uo pipefail
+
+# Which worktrees do this, as a pattern matched against the folder name. "*" means all.
+shared_worktrees="${CLAUDE_SHARED_WORKTREES:-chatgpt-codex-permissions-2e55d4}"
+
+self="$(realpath -- "${BASH_SOURCE[0]}")"
+config="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
+find_claude() {
+    local candidate
+    while IFS= read -r candidate; do
+        if [ "$(realpath -- "$candidate")" != "$self" ]; then
+            echo "$candidate"
+            return 0
+        fi
+    done < <(type -ap claude)
+    return 1
+}
+
+is_synced() {
+    local root roots
+    IFS=: read -ra roots <<<"${CLAUDE_SYNCED_ROOTS:-$HOME/code:$HOME/codegr}"
+    for root in "${roots[@]}"; do
+        if [ -z "$root" ]; then
+            continue
+        fi
+        root="$(realpath -m -- "$root")"
+        if [[ "$1/" == "$root/"* ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+is_open_in() {
+    local pid cwd
+    # The desktop app's processes are named after their version, like "2.1.358-b4be434".
+    for pid in $(pgrep -x 'claude|[0-9]+\.[0-9]+\.[0-9]+.*'); do
+        # This script is also called "claude".
+        if [ "$pid" = "$$" ]; then
+            continue
+        fi
+        cwd="$(readlink "/proc/$pid/cwd")"
+        if [[ "$cwd/" == "$1/"* ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+has_same_session() {
+    local file
+    for file in "$1"/*.jsonl; do
+        if [ -e "$file" ] && [ -e "$2/${file##*/}" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Makes Claude keep the sessions of folder $1 in $2.
+link_dir() {
+    local dir="$1" store="$2" name link
+    name="${dir//[^a-zA-Z0-9]/-}"
+    # Claude shortens longer names and adds a hash, which we can't work out.
+    if [ "${#name}" -gt 200 ]; then
+        return 0
+    fi
+    link="$config/projects/$name"
+
+    if [ -L "$link" ]; then
+        if [ -d "$store" ] && [ "$(realpath -m -- "$link")" = "$(realpath -m -- "$store")" ]; then
+            return 0
+        fi
+        # A worktree that kept its own sessions. Unlinking it would hide them.
+        if [ "$store" != "$dir/.claude/sessions" ] && [ -d "$link" ]; then
+            echo "claude: $dir already keeps its own sessions, so they weren't shared" >&2
+            return 0
+        fi
+        # Left over from a replaced project.
+        rm -- "$link" || return 1
+    elif [ -d "$link" ]; then
+        # Never move sessions from under a running Claude.
+        if is_open_in "$dir"; then
+            echo "claude: another session is open in $dir, so its sessions weren't moved yet" >&2
+            return 0
+        fi
+        if [ "$store" != "$dir/.claude/sessions" ] && has_same_session "$link" "$store"; then
+            echo "claude: $dir has a session that's also in $store, so its sessions weren't moved" >&2
+            return 0
+        fi
+        mkdir -p -m 700 -- "$store" "$config/projects-backup" || return 1
+        cp -an -- "$link/." "$store/" || return 1
+        mv -- "$link" "$config/projects-backup/$name-$(date +%s)" || return 1
+    fi
+
+    mkdir -p -- "$config/projects" "$store" || return 1
+    chmod 700 -- "$store" || return 1
+    # Sessions are plain text and can hold secrets, so keep them out of git.
+    if [ ! -e "$store/.gitignore" ]; then
+        echo '*' >"$store/.gitignore" || return 1
+    fi
+    ln -s -- "$store" "$link"
+}
+
+is_shared_worktree() {
+    # shellcheck disable=SC2053 # The pattern is meant to match as a glob.
+    [[ "${1##*/}" == $shared_worktrees ]]
+}
+
+link_sessions() {
+    local dir main tree status=0
+    local -a trees
+    dir="$(pwd -P)"
+    if ! is_synced "$dir"; then
+        return 0
+    fi
+
+    # The main worktree always comes first.
+    mapfile -t trees < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+    main="${trees[0]:-}"
+
+    if [ "$dir" = "$main" ] || ! is_shared_worktree "$dir" || [[ ! " ${trees[*]} " == *" $dir "* ]]; then
+        link_dir "$dir" "$dir/.claude/sessions" || status=1
+    fi
+
+    # Only from a worktree's top folder, and only if the main one is synced too.
+    if [[ ! " ${trees[*]} " == *" $dir "* ]] || ! is_synced "$main"; then
+        return "$status"
+    fi
+    for tree in "${trees[@]:1}"; do
+        if is_shared_worktree "$tree" && is_synced "$tree"; then
+            link_dir "$tree" "$main/.claude/sessions" || status=1
+        fi
+    done
+    return "$status"
+}
+
+if ! real="$(find_claude)"; then
+    echo "claude: Claude Code isn't installed" >&2
+    exit 127
+fi
+
+case "${1:-}" in
+    -v | --version | -h | --help | accept-program | agents | attach | auth | auto-mode | doctor | \
+        gateway | import | install | logs | mcp | plugin | plugins | purge | respawn | rm | \
+        setup-token | stop | kill | ultrareview | update | upgrade)
+        ;;
+    *)
+        link_sessions || echo "claude: couldn't link sessions into this project" >&2
+        ;;
+esac
+
+exec "$real" "$@"

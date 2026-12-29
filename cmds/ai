@@ -1,0 +1,33 @@
+#!/bin/bash
+# Asks Claude for a bash command, then lets you edit it before running it.
+# Prints the command instead when not run from a terminal.
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+    echo "usage: ai <what the command should do>" >&2
+    exit 1
+fi
+
+prompt="Output only a single bash command for Linux (WSL2) that does what the user asks.
+No markdown, no code fences, no explanation. The current directory is $PWD."
+
+# Runs from home so it doesn't load the current project's instructions.
+# Settings, skills, thinking and background requests are off because they add over a second.
+command="$(
+    cd ~
+    export MAX_THINKING_TOKENS=0
+    export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    claude -p --model "${AI_MODEL:-haiku}" --tools "" --strict-mcp-config \
+        --setting-sources "" --disable-slash-commands \
+        --no-session-persistence --system-prompt "$prompt" -- "$*" </dev/null
+)"
+
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+    echo "$command"
+    exit 0
+fi
+
+read -r -e -i "$command" -p "> " command
+if [ -n "$command" ]; then
+    exec bash -c "$command"
+fi
