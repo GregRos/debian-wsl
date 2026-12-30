@@ -10,7 +10,7 @@
 set -uo pipefail
 
 # Which worktrees do this, as a pattern matched against the folder name. "*" means all.
-shared_worktrees="${CLAUDE_SHARED_WORKTREES:-chatgpt-codex-permissions-2e55d4}"
+shared_worktrees="${CLAUDE_SHARED_WORKTREES:-*}"
 
 self="$(realpath -- "${BASH_SOURCE[0]}")"
 config="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
